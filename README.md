@@ -44,7 +44,7 @@ If the GPU goes above 85 °C (`--max_gpu_temp`, 0 disables), training saves a ch
 | Preset | Model | Data | Length | Reference |
 |---|---|---|---|---|
 | `shakespeare_char` | 6 layers, 384 wide, 10.7M params, context 256 | 1M chars | 5,000 iters, 82M tokens | nanoGPT gets val loss ~1.47 |
-| `tinystories` | 8 layers, 512 wide, 51M params (25M non-embedding), context 512 | ~470M GPT-2 tokens | 10,000 iters, 328M tokens | coherent short stories |
+| `tinystories` | 8 layers, 512 wide, 51M params (25M non-embedding), context 512 | 541M GPT-2 tokens (train), 5.5M (val) | 10,000 iters, 328M tokens | coherent short stories |
 
 ## Results
 
@@ -52,5 +52,6 @@ If the GPU goes above 85 °C (`--max_gpu_temp`, 0 disables), training saves a ch
 |---|---|---|---|---|---|---|
 | 2026-11-28 | `shakespeare_char` | eager, bf16 | 1.4669 (iter 1750) | 1.9 min | 1.38M tok/s, MFU 47% | Overfits after ~1,750 iters (val 1.68 at 5,000). GPU 60-70% busy, ~430 W, 68 °C max |
 | 2026-11-28 | `shakespeare_compiled` | `torch.compile` (triton-windows 3.8), bf16 | 1.4540 (iter 1750) | 1.7 min | 1.55M tok/s, MFU 53% | +12% from compile. Model too small to fill the 5090 (~400 W of 575 W) |
+| 2026-11-28 | `tinystories` | `torch.compile` (triton-windows 3.8), bf16 | 1.2458 (iter 10,000) | 14.9 min | 423k tok/s, MFU 67% | Val improved at every eval and was still falling at the end (-0.004 over the last 500 iters), so no overfitting and a longer run should help. GPU at its 575 W limit all run, ~93% busy, 79-80 °C from iter 3,000, 14.6 GiB. Samples are coherent short stories with occasional logic slips |
 
 GPU benchmark (2026-11-28, torch 2.14.1+cu130): bf16 matmul 229.6 TFLOPS at 8192² (spec 209.5), fp16 218.8, tf32 113.7, fp32 68.4; device memory copy 1,519 GB/s (spec 1,792). The 4096² tf32 (24 TFLOPS) and fp16 (140) readings look like a benchmark warm-up artefact rather than the card.
