@@ -48,3 +48,7 @@ Any preset value can be overridden, e.g. `--max_iters 2000 --batch_size 32 --n_l
 
 | Date | Run | Setup | Val loss | Time | Throughput | Notes |
 |---|---|---|---|---|---|---|
+| 2026-11-28 | `shakespeare_char` | eager, bf16 | 1.4669 (iter 1750) | 1.9 min | 1.38M tok/s, MFU 47% | Overfits after ~1,750 iters (val 1.68 at 5,000). GPU 60-70% busy, ~430 W, 68 °C max |
+| 2026-11-28 | `shakespeare_compiled` | `torch.compile` (triton-windows 3.8), bf16 | 1.4540 (iter 1750) | 1.7 min | 1.55M tok/s, MFU 53% | +12% from compile. Model too small to fill the 5090 (~400 W of 575 W) |
+
+GPU benchmark (2026-11-28, torch 2.14.1+cu130): bf16 matmul 229.6 TFLOPS at 8192² (spec 209.5), fp16 218.8, tf32 113.7, fp32 68.4; device memory copy 1,519 GB/s (spec 1,792). The 4096² tf32 (24 TFLOPS) and fp16 (140) readings look like a benchmark warm-up artefact rather than the card.
