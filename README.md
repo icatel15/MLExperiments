@@ -35,6 +35,8 @@ python sample.py --run_name tinystories --prompt "Once upon a time, a little rob
 
 Any preset value can be overridden, e.g. `--max_iters 2000 --batch_size 32 --n_layer 12`. `--resume` continues from the run's checkpoint; Ctrl+C saves one.
 
+If the GPU goes above 85 °C (`--max_gpu_temp`, 0 disables), training saves a checkpoint and exits with code 3; carry on with `--resume` once it has cooled. The temperature is checked at every eval and about every 10 seconds in between.
+
 `torch.compile` is used automatically if Triton is installed (`triton-windows` on Windows) and falls back to eager mode if compilation fails. `--compile off` forces eager.
 
 ## Presets

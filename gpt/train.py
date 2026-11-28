@@ -6,6 +6,8 @@
 
 Any preset value can be overridden on the command line (see --help).
 Outputs go to <out>/<run_name>/ (gpt/out, or $MLEXP_ROOT/out if set): ckpt.pt (best val loss), log.jsonl, samples.txt.
+If the GPU goes above --max_gpu_temp (default 85 C), training saves a checkpoint and exits with code 3;
+continue later with --resume.
 """
 import argparse
 import json
@@ -208,13 +210,15 @@ def parse_args():
                    help="peak dense BF16 TFLOPS for MFU; 209.5 is the RTX 5090 spec-sheet figure")
     p.add_argument("--seed", type=int, default=1337)
     p.add_argument("--sample_tokens", type=int, default=600, help="tokens to generate at the end (0 to skip)")
+    p.add_argument("--max_gpu_temp", type=float, default=85.0,
+                   help="save a checkpoint and stop (exit code 3) if the GPU goes above this many degrees C; 0 disables")
     # every preset key can be overridden
     for k, v in PRESETS["shakespeare_char"].items():
         p.add_argument(f"--{k}", type=type(v), default=None)
     a = p.parse_args()
     cfg = dict(PRESETS[a.preset])
     cfg.update({k: getattr(a, k) for k in cfg if getattr(a, k) is not None})
-    for k in ("preset", "run_name", "resume", "compile", "dtype", "peak_tflops", "seed", "sample_tokens"):
+    for k in ("preset", "run_name", "resume", "compile", "dtype", "peak_tflops", "seed", "sample_tokens", "max_gpu_temp"):
         cfg[k] = getattr(a, k)
     cfg["run_name"] = cfg["run_name"] or a.preset
     return cfg
@@ -345,6 +349,18 @@ def main():
     log({"event": "start", "time": time.time(), "config": cfg, "compiled": compiled,
          "params_non_embedding": n_params, "device": torch.cuda.get_device_name(0) if device == "cuda" else "cpu"})
 
+    # GPU temperature guard: checked at every eval and at most every TEMP_CHECK_S seconds in between
+    TEMP_CHECK_S = 10
+    last_temp_check = 0.0
+    too_hot = None
+
+    def check_temp(gs):
+        nonlocal last_temp_check, too_hot
+        last_temp_check = time.time()
+        if gs and cfg["max_gpu_temp"] > 0 and gs["temp_c"] > cfg["max_gpu_temp"]:
+            too_hot = gs
+        return too_hot is not None
+
     # loop -----------------------------------------------------------------------
     model.train()
     X, Y = get_batch("train")
@@ -370,6 +386,8 @@ def main():
                     best_val = losses["val"]
                     if iter_num > 0:
                         save()
+                if check_temp(gs):
+                    break
                 window_t, window_tokens = time.time(), 0  # don't count eval time in throughput
             if iter_num == cfg["max_iters"]:
                 break
@@ -398,12 +416,22 @@ def main():
                 log({"event": "train", "iter": iter_num, "loss": lossf, "lr": lr, "tok_per_s": tps, "mfu": mfu,
                      "max_mem_gib": mem})
                 window_t, window_tokens = time.time(), 0
+                if time.time() - last_temp_check >= TEMP_CHECK_S and check_temp(gpu_stats()):
+                    iter_num += 1
+                    break
             iter_num += 1
     except KeyboardInterrupt:
         print("\ninterrupted - saving checkpoint")
         save(" (interrupted)")
 
     total = time.time() - t_start
+    if too_hot:
+        print(f"STOPPED: GPU at {too_hot['temp_c']:.0f}C is above the {cfg['max_gpu_temp']:.0f}C limit "
+              f"(iter {iter_num}, {too_hot['power_w']:.0f}W). Let it cool, then continue with --resume.")
+        save(" (GPU too hot)")
+        log({"event": "too_hot", "iter": iter_num, "elapsed_s": total, "best_val": best_val, "gpu": too_hot})
+        log_f.close()
+        sys.exit(3)
     print(f"done: {iter_num} iters in {total / 60:.1f} min, best val loss {best_val:.4f}")
     log({"event": "end", "iter": iter_num, "elapsed_s": total, "best_val": best_val})
 
