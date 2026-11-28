@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+# datasets and training outputs stay on the training machine
+gpt/data/
+gpt/out/
+*.bin
+*.pt

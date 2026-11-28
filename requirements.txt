@@ -1,0 +1,3 @@
+# Install PyTorch separately with the CUDA build for your GPU (https://pytorch.org/get-started/locally/).
+numpy
+tiktoken      # GPT-2 BPE tokeniser, only needed for the tinystories dataset
