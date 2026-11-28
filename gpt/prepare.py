@@ -6,6 +6,7 @@ Tokens are stored as uint16, so any vocab under 65,536 fits.
     python prepare.py shakespeare_char        # ~1 MB, char-level, seconds
     python prepare.py tinystories             # ~2.2 GB text, GPT-2 BPE, needs tiktoken
     python prepare.py tinystories --max_train_mb 200   # smaller slice for a quick run
+    python prepare.py tinystories --threads 6          # leave CPU free for a training run
 """
 import argparse
 import json
@@ -64,7 +65,7 @@ def prep_shakespeare_char(_args):
     print(f"vocab size {len(chars)}; written to {out}")
 
 
-def tokenise_stories(src, dst, enc, max_mb=None, chunk_mb=64):
+def tokenise_stories(src, dst, enc, max_mb=None, chunk_mb=64, threads=None):
     """Stream a text file of stories separated by <|endoftext|> into a uint16 token file."""
     sep = "<|endoftext|>"
     eot = enc.eot_token
@@ -81,7 +82,7 @@ def tokenise_stories(src, dst, enc, max_mb=None, chunk_mb=64):
             carry = "" if last else parts.pop()
             stories = [p.strip() for p in parts if p.strip()]
             if stories:
-                batch = enc.encode_ordinary_batch(stories, num_threads=os.cpu_count() or 4)
+                batch = enc.encode_ordinary_batch(stories, num_threads=threads or os.cpu_count() or 4)
                 for doc in batch:
                     doc.append(eot)
                 ids = np.concatenate([np.asarray(doc, dtype=np.uint16) for doc in batch])
@@ -112,7 +113,7 @@ def prep_tinystories(args):
         download(base + name, src)
         print(f"tokenising {split}")
         max_mb = args.max_train_mb if split == "train" else None
-        n = tokenise_stories(src, os.path.join(out, f"{split}.bin"), enc, max_mb=max_mb)
+        n = tokenise_stories(src, os.path.join(out, f"{split}.bin"), enc, max_mb=max_mb, threads=args.threads)
         print(f"{split}: {n:,} tokens")
     meta = {"kind": "tiktoken", "encoding": "gpt2", "vocab_size": enc.n_vocab}
     with open(os.path.join(out, "meta.json"), "w", encoding="utf-8") as f:
@@ -126,5 +127,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dataset", choices=sorted(DATASETS))
     p.add_argument("--max_train_mb", type=float, default=None, help="tinystories: only tokenise this many MB of training text")
+    p.add_argument("--threads", type=int, default=None, help="tokeniser threads (default: all cores); lower it while a GPU run is going")
     a = p.parse_args()
     DATASETS[a.dataset](a)
