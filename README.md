@@ -11,11 +11,12 @@ Small, single-GPU training experiments, run on the Vengeance PC (RTX 5090, 32 GB
 | `gpt/train.py` | Single-file GPT trainer: bf16 autocast, flash attention (SDPA), fused AdamW, optional `torch.compile`, cosine LR, checkpoints, throughput/MFU and GPU temperature/power logging |
 | `gpt/sample.py` | Generates text from a checkpoint |
 
-Datasets (`gpt/data/`) and outputs (`gpt/out/<run>/`: `ckpt.pt`, `log.jsonl`, `samples.txt`) stay on the training machine and are git-ignored.
+Datasets and outputs (`<run>/ckpt.pt`, `log.jsonl`, `samples.txt`) go under `$MLEXP_ROOT/data` and `$MLEXP_ROOT/out` if `MLEXP_ROOT` is set, otherwise into `gpt/data` and `gpt/out` (git-ignored). On the Vengeance PC the repo sits in a OneDrive-synced folder, so `MLEXP_ROOT=D:\ml` keeps gigabytes of data and checkpoints out of OneDrive.
 
 ## Running (PowerShell)
 
 ```powershell
+$env:MLEXP_ROOT = "D:\ml"     # or once, permanently: setx MLEXP_ROOT D:\ml
 python bench\gpu_bench.py
 
 cd gpt

@@ -1,4 +1,5 @@
-"""Download and tokenise a dataset into gpt/data/<name>/{train,val}.bin plus meta.json.
+"""Download and tokenise a dataset into <data>/<name>/{train,val}.bin plus meta.json,
+where <data> is $MLEXP_ROOT/data if MLEXP_ROOT is set, else gpt/data.
 
 Tokens are stored as uint16, so any vocab under 65,536 fits.
 
@@ -16,7 +17,8 @@ import urllib.request
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data")
+ROOT = os.environ.get("MLEXP_ROOT")  # same rule as train.py
+DATA = os.path.join(ROOT, "data") if ROOT else os.path.join(HERE, "data")
 
 
 def download(url, path):

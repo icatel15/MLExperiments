@@ -5,7 +5,7 @@
     python train.py --preset tinystories --max_iters 2000 --compile on
 
 Any preset value can be overridden on the command line (see --help).
-Outputs go to gpt/out/<run_name>/: ckpt.pt (best val loss), log.jsonl, samples.txt.
+Outputs go to <out>/<run_name>/ (gpt/out, or $MLEXP_ROOT/out if set): ckpt.pt (best val loss), log.jsonl, samples.txt.
 """
 import argparse
 import json
@@ -23,6 +23,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Datasets and outputs live under $MLEXP_ROOT (e.g. D:\ml) if set, else inside the repo (git-ignored).
+# Keep them out of the repo when it sits in a synced folder such as OneDrive.
+ROOT = os.environ.get("MLEXP_ROOT")
+DATA_ROOT = os.path.join(ROOT, "data") if ROOT else os.path.join(HERE, "data")
+OUT_ROOT = os.path.join(ROOT, "out") if ROOT else os.path.join(HERE, "out")
 
 # ----------------------------------------------------------------------------- presets
 PRESETS = {
@@ -194,7 +199,7 @@ def gpu_stats():
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--preset", choices=sorted(PRESETS), default="shakespeare_char")
-    p.add_argument("--run_name", default=None, help="output folder name under gpt/out (default: preset name)")
+    p.add_argument("--run_name", default=None, help="output folder name under the out folder (default: preset name)")
     p.add_argument("--resume", action="store_true", help="resume from out/<run_name>/ckpt.pt")
     p.add_argument("--compile", choices=["auto", "on", "off"], default="auto",
                    help="torch.compile: auto = use it if Triton is installed, fall back to eager on failure")
@@ -230,8 +235,8 @@ def main():
     ctx = nullcontext() if device == "cpu" or ptdtype == torch.float32 else torch.autocast(device, dtype=ptdtype)
     scaler = torch.amp.GradScaler(device, enabled=(ptdtype == torch.float16))
 
-    data_dir = os.path.join(HERE, "data", cfg["dataset"])
-    out_dir = os.path.join(HERE, "out", cfg["run_name"])
+    data_dir = os.path.join(DATA_ROOT, cfg["dataset"])
+    out_dir = os.path.join(OUT_ROOT, cfg["run_name"])
     os.makedirs(out_dir, exist_ok=True)
     if not os.path.exists(os.path.join(data_dir, "train.bin")):
         sys.exit(f"no data in {data_dir}; run: python prepare.py {cfg['dataset']}")
